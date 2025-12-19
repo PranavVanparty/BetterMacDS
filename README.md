@@ -45,6 +45,96 @@ References: Conductor’s `next` branch README for build/runtime details, OpenDS
 - Treat **loss of status frames** as a disconnect and reflect it in the UI. Automatically drop to Disabled if status is stale.
 - When switching to **autonomous/test**, clear teleop-only button states in the next frame to avoid sticky inputs.
 
+## Quick-start file + code snippets (Swift)
+
+Create a client file (from the repo root):
+```bash
+cd /home/runner/work/BetterMacDS/BetterMacDS
+cat > BetterMacDS/DriverStationClient.swift <<'EOF'
+import Foundation
+import Network
+
+final class DriverStationClient: ObservableObject {
+    @Published var isConnected = false
+    @Published var codeRunning = false
+    @Published var joysticksConnected = false
+
+    private var connection: NWConnection?
+    private var timer: DispatchSourceTimer?
+    private var seq: UInt16 = 0
+    private var targetHost = "10.00.00.02"
+
+    func configure(teamNumber: Int, useUSB: Bool = false, useSim: Bool = false) {
+        if useSim { targetHost = "127.0.0.1" }
+        else if useUSB { targetHost = "172.22.11.2" }
+        else {
+            let hi = teamNumber / 100
+            let lo = teamNumber % 100
+            targetHost = String(format: "10.%02d.%02d.2", hi, lo)
+        }
+    }
+
+    func start(enabled: Bool, mode: UInt8) {
+        let host = NWEndpoint.Host(targetHost)
+        let port = NWEndpoint.Port(integerLiteral: 1110)
+        connection = NWConnection(host: host, port: port, using: .udp)
+        connection?.stateUpdateHandler = { [weak self] state in
+            if case .ready = state { self?.isConnected = true }
+        }
+        connection?.start(queue: .global())
+
+        timer = DispatchSource.makeTimerSource(queue: .global())
+        timer?.schedule(deadline: .now(), repeating: .milliseconds(20))
+        timer?.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.seq &+= 1
+            var payload = Data()
+            payload.append(contentsOf: [
+                UInt8(self.seq >> 8), UInt8(self.seq & 0xff), // sequence
+                enabled ? 0x04 : 0x00,                         // enable/disable bits (simplified)
+                mode                                           // 0=auto,1=teleop,2=test (simplified)
+            ])
+            self.connection?.send(content: payload, completion: .contentProcessed { _ in })
+            self.connection?.receiveMessage { data, _, _, _ in
+                guard let data else { return }
+                self.codeRunning = !data.isEmpty
+            }
+        }
+        timer?.resume()
+    }
+
+    func stop() {
+        timer?.cancel()
+        connection?.cancel()
+        isConnected = false
+        codeRunning = false
+    }
+}
+EOF
+```
+
+Use it in `ContentView` (minimal wiring):
+```swift
+@StateObject var ds = DriverStationClient()
+
+var body: some View {
+    VStack {
+        // existing controls...
+        Button("Enable") { ds.start(enabled: true, mode: 1) }
+        Button("Disable") { ds.start(enabled: false, mode: 1) }
+        ComsComponent(
+            isConnected: ds.isConnected,
+            codeRunning: ds.codeRunning,
+            joysticksConnected: ds.joysticksConnected
+        )
+    }
+    .onAppear { ds.configure(teamNumber: 254) }
+    .onDisappear { ds.stop() }
+}
+```
+
+These snippets create the file, open a UDP socket to the roboRIO/sim, run a 50 Hz heartbeat, and surface status into the existing `ComsComponent`. Extend the payload packing to include joystick data and full protocol bits when integrating for real use.
+
 ## Wiring this into BetterMacDS (step-by-step)
 
 1. **Add a comms service:** Create a `DriverStationClient` Swift type that owns the UDP connection, 50 Hz timer, and state (team number, mode, enabled flag, joysticks, game data).
