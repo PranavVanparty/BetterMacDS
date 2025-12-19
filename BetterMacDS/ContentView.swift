@@ -16,29 +16,34 @@ struct ContentView: View {
 
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(.systemGray).opacity(0.5))
+                    .fill(Color.black.opacity(0.9))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 HStack {
                     VStack {
-                        Control(controlMode: $controlMode).padding(30)
+                        ModeComponent(controlMode: $controlMode)
+                            .padding(30)
                         Spacer()
                         HStack{
-                            ForEach(RobotState.allCases) { state in
+                            ForEach(RobotState.allCases) { state in // Enable/Disable buttons
                                 Button(
                                     action: {robotState = state}) {
+                                    Spacer()
                                     Text(state.rawValue)
                                         .foregroundStyle(state == .disabled ? .red : .green)
                                         .bold()
                                         .tag(state)
                                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        Spacer()
                                 }
-                                .background(Color(.black).opacity(0.9))
-                                 .frame(width: 90, height: 50, alignment: .center)
-                                 .contentShape(Rectangle())
-                                 
+                                .background(Color.black)
+                                 .frame(width: 100, height: 50, alignment: .center)
+                                 .clipShape(RoundedRectangle(cornerRadius: 5))
                             }
                         }
                         Spacer()
+                    }
+                    VStack {
+                        ComsComponent()
                     }
                 }
             }
@@ -71,3 +76,4 @@ enum RobotState: String, CaseIterable, Identifiable {
     case disabled = "Disabled"
     var id: String { rawValue }
 }
+
