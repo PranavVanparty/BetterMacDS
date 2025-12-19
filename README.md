@@ -5,7 +5,7 @@ This document explains how to talk to an FRC roboRIO and the WPILib simulator fr
 ## Prerequisites (macOS + Swift)
 
 - macOS 13 or newer with Xcode 15+ (Swift 5.9+).
-- A network interface that can reach the robot (wifi or USB‑B tether).
+- A network interface that can reach the robot (Wi‑Fi or USB‑B tether).
 - Team number and mDNS reachability (`roborio-####-frc.local`) or the fallback static targets:
   - Ethernet/Wi‑Fi: `10.TE.AM.2` (replace `TE.AM` with the team number split, e.g. team 254 → `10.02.54.2`).
   - USB: `172.22.11.2`.
