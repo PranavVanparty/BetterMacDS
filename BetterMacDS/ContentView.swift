@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var vm = DriverStationViewModel()
+    @State private var loop: DriverStationLoop?
+    
     @State private var tab: Tab = .home
     @State public var controlMode: ControlMode = .teleoperated
     @State public var robotState: RobotState = .disabled
@@ -16,34 +19,21 @@ struct ContentView: View {
 
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.black.opacity(0.9))
+                    .fill(Color.gray)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 HStack {
                     VStack {
                         ModeComponent(controlMode: $controlMode)
                             .padding(30)
                         Spacer()
-                        HStack{
-                            ForEach(RobotState.allCases) { state in // Enable/Disable buttons
-                                Button(
-                                    action: {robotState = state}) {
-                                    Spacer()
-                                    Text(state.rawValue)
-                                        .foregroundStyle(state == .disabled ? .red : .green)
-                                        .bold()
-                                        .tag(state)
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                        Spacer()
-                                }
-                                .background(Color.black)
-                                 .frame(width: 100, height: 50, alignment: .center)
-                                 .clipShape(RoundedRectangle(cornerRadius: 5))
-                            }
-                        }
+                        ControlComponent(robotState: $robotState, vm: vm)
                         Spacer()
                     }
                     VStack {
-                        ComsComponent()
+                        ComsComponent().overlay(
+                            RoundedRectangle(cornerRadius: 5)
+                                .stroke(.white.opacity(0.6), lineWidth: 2)
+                        )
                     }
                 }
             }
@@ -75,5 +65,46 @@ enum RobotState: String, CaseIterable, Identifiable {
     case enabled = "Enabled"
     case disabled = "Disabled"
     var id: String { rawValue }
+}
+
+
+
+// Testing packet
+func temp() -> Void {
+    let joystick = JoystickTag(
+        axes: [0, 127],
+        buttonsBitMask: 0b0000_0111,
+        povs: [Int16(-1)]
+    )
+
+    let countdown = CountdownTag(seconds: 135.0)
+
+    let now = Date()
+    let cal = Calendar(identifier: .gregorian)
+    let comps = cal.dateComponents(in: TimeZone(secondsFromGMT: 0)!, from: now)
+
+    let dateTag = DateTag(
+        microseconds: 0, // you can compute from now.timeIntervalSince1970 if you want
+        second: UInt8(comps.second ?? 0),
+        minute: UInt8(comps.minute ?? 0),
+        hourUTC: UInt8(comps.hour ?? 0),
+        day: UInt8(comps.day ?? 1),
+        monthZeroBased: UInt8(comps.month ?? 1),
+        yearSince1900: UInt8((comps.year ?? 1970) - 1900)
+    )
+
+    let tz = TimezoneTag(identifier: TimeZone.current.identifier)
+
+    let packet = DriverStationUDPPacket(
+        sequenceNumber: 1,
+        commVersion: 0x01,
+        control: [.teleop, .enabled],
+        request: .none,
+        alliance: Alliance(color: .red, station: 1),
+        tags: [joystick, countdown, dateTag, tz]
+    )
+
+    let data = packet.serialize()
+    print(data as NSData)
 }
 

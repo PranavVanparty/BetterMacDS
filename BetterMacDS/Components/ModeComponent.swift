@@ -19,14 +19,11 @@ struct ModeComponent: View {
                         .frame(width: 180, height: 30, alignment: .center)
                         .contentShape(Rectangle())
                 }
-                
-                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .background(Color.black.opacity(0.9))
                 .overlay(
                     RoundedRectangle(cornerRadius: 5)
                         .stroke(.white, lineWidth: 1)
                 )
-                .background(Color.black.opacity(0.9))
-                
             }
         }
     }

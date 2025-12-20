@@ -34,12 +34,9 @@ struct ComsComponent: View {
         // solving the "too much space" issue.
         .frame(width: 200)
         .padding(4)
-        .overlay(
-            RoundedRectangle(cornerRadius: 5)
-                .stroke(.white.opacity(0.6), lineWidth: 1)
-        )
         .cornerRadius(5)
-        .background(Color.black)
+        .background(Color.black.opacity(0.9))
+        .clipShape(RoundedRectangle(cornerRadius: 5))
     }
 }
 
