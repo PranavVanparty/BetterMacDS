@@ -39,7 +39,7 @@ func controlButtonTapped(state: RobotState, vm: DriverStationViewModel) {
     case .enabled:
         vm.control.remove(.disabled); vm.control.insert(.enabled)
     case .disabled:
-        vm.control.insert(.disabled); vm.control.remove(.enabled)
+        vm.control.remove(.enabled); vm.control.insert(.disabled)
     }
 }
 

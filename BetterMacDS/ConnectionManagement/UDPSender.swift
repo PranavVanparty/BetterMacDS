@@ -18,11 +18,12 @@ final class UDPSender {
         connection = NWConnection(host: nwhost, port: nwport, using: .udp)
     }
     
-    func start() {
+    func start(onReady: (() -> Void)? = nil) {
         connection.stateUpdateHandler = { newState in // handles all the states the connection can be in
             switch newState {
             case .ready:
                 print("UDP connection ready")
+                onReady?()
             case .failed(let error):
                 print("UDP connection failed: \(error)")
             case .waiting(let error):
@@ -56,8 +57,28 @@ final class DriverStationLoop {
         self.model = model
        }
     
+    private func sendInitialPacket() {
+        self.sequenceNumber &+= 1
+        
+        let dateTag = DateTag(date: Date(), timeZone: .current)
+        let timezoneTag = TimezoneTag(identifier: TimeZone.current.identifier)
+        
+        // This packet specifically contains the one-time tags.
+        let packet = DriverStationUDPPacket(
+            sequenceNumber: self.sequenceNumber,
+            control: self.model.control,
+            request: self.model.request,
+            alliance: self.model.alliance,
+            tags: [dateTag, timezoneTag]
+        )
+        let data = packet.serialize()
+        self.sender.send(data)
+    }
+    
     func start() {
-        sender.start()
+        sender.start { [weak self] in
+            self?.sendInitialPacket()
+        }
         
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global())
         timer.schedule(deadline: .now(), repeating: .milliseconds(20))
@@ -72,7 +93,7 @@ final class DriverStationLoop {
                 control: self.model.control,
                 request: self.model.request,
                 alliance: self.model.alliance,
-                tags: [self.model.joystickTag] // Append the date and timezone later
+                tags: [self.model.joystickTag]
             )
             let data = packet.serialize()
             self.sender.send(data)
