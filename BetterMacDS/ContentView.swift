@@ -39,6 +39,42 @@ struct ContentView: View {
             }
             .padding(4)
         }
+        .onAppear(perform: setupAndStartLoop)
+        .onChange(of: controlMode) { oldMode, newMode in
+            // Clear existing mode flags
+            switch oldMode {
+            case .autonomous:
+                vm.control.remove(.autonomous)
+            case .teleoperated:
+                vm.control.remove(.teleop)
+            case .test:
+                vm.control.remove(.test)
+            }
+            
+            // Set the new mode flag
+            switch newMode {
+            case .autonomous:
+                vm.control.insert(.autonomous)
+            case .teleoperated:
+                vm.control.insert(.teleop)
+            case .test:
+                vm.control.insert(.test)
+            }
+        }
+    }
+
+    func setupAndStartLoop() {
+        // Ensure we only start the loop once
+        guard loop == nil else { return }
+
+        // The simulator listens on localhost (127.0.0.1) port 1110
+        let simHost = "127.0.0.1"
+        let simPort: UInt16 = 1110
+
+        let driverStationLoop = DriverStationLoop(host: simHost, port: simPort, model: vm)
+        driverStationLoop.start()
+        self.loop = driverStationLoop
+        print("DriverStationLoop started for WPILib simulator.")
     }
 }
 

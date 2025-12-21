@@ -6,14 +6,17 @@
 //
 
 internal import Combine
+import Foundation
 
-// Todo: add the timezone and date 
+// Todo: add the timezone and date
 final class DriverStationViewModel: ObservableObject {
     // UI-updated state
-    @Published var control: ControlFlags = [.teleop, .autonomous, .test, .disabled, .eStop, .enabled]
-    @Published var request: RequestFlags = [.none, .rebootRio, .restartCode]
+    @Published var control: ControlFlags = [.teleop,.disabled]
+    @Published var request: RequestFlags = [.none]
     @Published var alliance: Alliance = Alliance(color: .blue, station: 1)
     @Published var joystickTag: JoystickTag = JoystickTag(axes: [], buttonsBitMask: 0, povs: [])
+    @Published var dateTag: DateTag = DateTag(date: Date())
+    @Published var timezoneTag: TimezoneTag = TimezoneTag(identifier: TimeZone.current.identifier)
 
     // Helper to toggle buttons in the bitmask
     func setButton(_ index: Int, pressed: Bool) {
