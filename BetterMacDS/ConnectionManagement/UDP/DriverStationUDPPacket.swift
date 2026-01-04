@@ -63,7 +63,7 @@ struct ControlFlags: OptionSet {
 struct RequestFlags: OptionSet {
     let rawValue: UInt8
     
-    static let none         = RequestFlags([])
+    static let none = RequestFlags([])
     static let rebootRio = RequestFlags(rawValue: 1 << 3)
     static let restartCode = RequestFlags(rawValue: 1 << 2)
     
@@ -292,7 +292,7 @@ extension DateTag {
 struct TimezoneTag: UDPPacketTag {
     let id: UInt8 = 0x10
     
-    /// e.g. "America/New_York"
+    // e.g. "America/New_York"
     var identifier: String
     
     func serialize() -> [UInt8] {
