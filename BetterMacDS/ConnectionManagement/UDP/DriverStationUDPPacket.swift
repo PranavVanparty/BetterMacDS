@@ -120,7 +120,6 @@ extension UDPPacketTag {
 
 struct JoystickTag: UDPPacketTag {
     var id: UInt8 = 0x0c
-    
     var axes: [Int8]
     var buttonsBitMask: UInt64
     var povs: [Int16]

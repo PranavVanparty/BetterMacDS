@@ -38,7 +38,7 @@ struct DriverStationTCPPacket {
 
 protocol TCPTags {
     var id: UInt8 { get }
-    func serializePayload() -> [UInt8] // Renamed to clarify: this is the payload only
+    func serializePayload() -> [UInt8]
 }
 
 extension TCPTags {

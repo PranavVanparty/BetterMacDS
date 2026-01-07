@@ -43,7 +43,6 @@ final class TCPSender {
                 self?.connection.cancel()
             } else {
                 // Successfully processed the content by the transport stack
-                // You could notify observers here if needed
             }
         })
     }

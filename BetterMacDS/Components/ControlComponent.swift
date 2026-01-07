@@ -14,7 +14,7 @@ struct ControlComponent: View {
         HStack{
             ForEach(RobotState.allCases) { state in // Enable/Disable buttons
                 Button(
-                    action: {robotState = state; controlButtonTapped(state: state, vm: vm)}) {
+                    action: {robotState = state}) {
                     Spacer()
                     Text(state.rawValue)
                         .foregroundStyle(state == .disabled ? .red : .green)
@@ -31,15 +31,6 @@ struct ControlComponent: View {
                 )
             }
         }
-    }
-}
-
-func controlButtonTapped(state: RobotState, vm: DriverStationViewModel) {
-    switch state {
-    case .enabled:
-        vm.control.remove(.disabled); vm.control.insert(.enabled)
-    case .disabled:
-        vm.control.remove(.enabled); vm.control.insert(.disabled)
     }
 }
 

@@ -5,17 +5,37 @@
 //  Created by Pranav Vanparty on 12/20/25.
 //
 import Foundation
+internal import GameController
 
 final class DriverStationLoop {
+    private let dsUDP: DriverStationUDP
+    private let dsTCP: DriverStationTCP
+    init(host: String, port: UInt16, model: DriverStationViewModel, jm: JoystickManager) {
+        dsUDP = DriverStationUDP(host: host, port: port, model: model, jm: jm)
+        dsTCP = DriverStationTCP(host: host, port: port, model: model, joystickManger: jm)
+    }
+    
+    func start() {
+        dsUDP.start()
+    }
+    
+    func stop() {
+        dsUDP.stop()
+    }
+}
+
+final class DriverStationUDP {
     private let udpSender: UDPSender
     private var timer: DispatchSourceTimer?
     private var sequenceNumber: UInt16 = 0
     private unowned let model: DriverStationViewModel
+    private unowned let jm: JoystickManager
     
-    init(host: String, port: UInt16, model: DriverStationViewModel) {
+    init(host: String, port: UInt16, model: DriverStationViewModel, jm: JoystickManager) {
         self.udpSender = UDPSender(host: host, port: port)
         self.model = model
-       }
+        self.jm = jm
+    }
     
     private func sendInitialPacket() {
         self.sequenceNumber &+= 1
@@ -34,8 +54,6 @@ final class DriverStationLoop {
         
         var data = Data()
         data.append(UDPPacket.serialize())
-        
-        
         self.udpSender.send(data)
     }
     
@@ -51,13 +69,16 @@ final class DriverStationLoop {
             guard let self = self else {return}
             self.sequenceNumber &+= 1 //Wraps around overflow
             
+            //var joystickTag: JoystickTag = JoystickTag(axes: <#T##[Int8]#>, buttonsBitMask: <#T##UInt64#>, povs: <#T##[Int16]#>)
+            
+            print(self.model.control)
             let packet = DriverStationUDPPacket(
                 sequenceNumber: self.sequenceNumber,
                 commVersion: 0x01,
                 control: self.model.control,
                 request: self.model.request,
                 alliance: self.model.alliance,
-                tags: [self.model.joystickTag]
+                tags: [/*joystickTag*/]
             )
             let data = packet.serialize()
             self.udpSender.send(data)
@@ -75,20 +96,35 @@ final class DriverStationLoop {
 
 final class DriverStationTCP {
     private let tcpSender: TCPSender
-    
-    init(host: String, port: UInt16, model: DriverStationViewModel){
-         tcpSender = TCPSender(host: host, port: port)
+    private unowned let jm: JoystickManager
+
+    init(host: String, port: UInt16, model: DriverStationViewModel, joystickManger: JoystickManager){
+        tcpSender = TCPSender(host: host, port: port)
+        jm = joystickManger
     }
     private func sendControllerInitPacket() {
-        var packet = DriverStationTCPPacket(ID: 0x02,
-                                            tags: [JoystickDescriptor(index: 0,
-                                                                      isXbox: false,
-                                                                      controllerType: ControllerType.HIDGamepad,
-                                                                      name: "PS4Controller",
-                                                                      axisCount: 4,
-                                                                      axisTypes: [AxisType.x, AxisType.y, AxisType.z],
-                                                                      buttonCount: 10,
-                                                                      POVCount: 4)])
+        var tags: [TCPTags] = []
+        for controller in jm.controllers {
+            if controller.extendedGamepad == nil {
+                print("Not a gamepad: \(controller.vendorName ?? "Unknown")")
+                return
+            }
+            tags.append(
+                    JoystickDescriptor(
+                        index: UInt8(controller.playerIndex.rawValue - 1),
+                        isXbox: controller.vendorName?.contains("Xbox") == true ? true : false,
+                        controllerType: ControllerType.HIDGamepad,
+                        name: "\(controller.vendorName ?? "Unknown")",
+                        axisCount: UInt8(controller.extendedGamepad?.allAxes.count ?? 0),
+                        axisTypes: controller.extendedGamepad != nil ? [AxisType.x, AxisType.y] : [],
+                        buttonCount: UInt8(controller.extendedGamepad?.allButtons.count ?? 0),
+                        POVCount: UInt8(controller.extendedGamepad?.allDpads.count ?? 0)
+                    )
+                )
+        }
+                
+        var packet = DriverStationTCPPacket(ID: 0x02, tags: tags)
+        
         self.send(data: packet.serialize())
     }
     func send(data: Data) {

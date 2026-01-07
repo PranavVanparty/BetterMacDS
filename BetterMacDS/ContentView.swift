@@ -39,15 +39,21 @@ struct ContentView: View {
             }
             .padding(4)
         }
-        .onAppear(perform: setupAndStartLoop)
+        .onAppear{
+            print("onapper")
+            setupAndStartLoop()
+        }
         .onChange(of: controlMode) { oldMode, newMode in
             // Clear existing mode flags
             switch oldMode {
             case .autonomous:
+                print("Removed Auto")
                 vm.control.remove(.autonomous)
             case .teleoperated:
+                print("Removed Telop")
                 vm.control.remove(.teleop)
             case .test:
+                print("Removed test")
                 vm.control.remove(.test)
             }
             
@@ -61,17 +67,38 @@ struct ContentView: View {
                 vm.control.insert(.test)
             }
         }
+        .onChange(of: robotState) { oldMode, newMode in
+            switch oldMode {
+            case .disabled:
+                vm.control.remove(.enabled)
+                print("Removed disabled")
+            case .enabled:
+                vm.control.remove(.enabled)
+                print("Removed enable")
+            }
+            switch newMode {
+            case .enabled:
+                vm.control.insert(.enabled)
+            case .disabled:
+                vm.control.insert(.disabled)
+            }
+        }
     }
 
     func setupAndStartLoop() {
         // Ensure we only start the loop once
+        print("hi")
         guard loop == nil else { return }
 
         // The simulator listens on localhost (127.0.0.1) port 1110
         let simHost = "127.0.0.1"
         let simPort: UInt16 = 1110
 
-        let driverStationLoop = DriverStationLoop(host: simHost, port: simPort, model: vm)
+        let driverStationLoop = DriverStationLoop(
+            host: simHost,
+            port: simPort,
+            model: vm,
+            jm: JoystickManager())
         driverStationLoop.start()
         self.loop = driverStationLoop
         print("DriverStationLoop started for WPILib simulator.")
