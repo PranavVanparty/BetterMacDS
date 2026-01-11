@@ -44,16 +44,17 @@ struct DriverStationUDPPacket {
 
 struct ControlFlags: OptionSet {
     var rawValue: UInt8
-    
+
     // Mode bits: teleop = 00 (no bits), test = 01, auto = 10
-    static let teleop     = ControlFlags([])          // purely for readability - Leaves the last two things as 0
+    static let teleop     = ControlFlags([])          // purely for readability - 00
     static let test       = ControlFlags(rawValue: 1 << 0)
     static let autonomous = ControlFlags(rawValue: 1 << 1)
-    
-    static let eStop = ControlFlags(rawValue: 1 << 7)
+
+    static let enabled     = ControlFlags(rawValue: 1 << 2)
     static let fmsAttached = ControlFlags(rawValue: 1 << 3)
-    static let enabled = ControlFlags(rawValue: 1 << 2)
-    static let disabled = ControlFlags(rawValue: 0 << 2)
+    static let eStop       = ControlFlags(rawValue: 1 << 7)
+
+    // Note: no `.disabled`; disabled == !contains(.enabled)
     
     init(rawValue: UInt8) {
         self.rawValue = rawValue
@@ -63,12 +64,14 @@ struct ControlFlags: OptionSet {
 struct RequestFlags: OptionSet {
     let rawValue: UInt8
     
-    static let none = RequestFlags([])
     static let rebootRio = RequestFlags(rawValue: 1 << 3)
     static let restartCode = RequestFlags(rawValue: 1 << 2)
     
     init(rawValue: UInt8) {
         self.rawValue = rawValue
+    }
+    func nothting() {
+        
     }
 }
 

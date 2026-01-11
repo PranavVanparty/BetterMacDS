@@ -1,9 +1,3 @@
-//
-//  DriverStationView.swift
-//  BetterMacDS
-//
-//  Created by Pranav Vanparty on 12/20/25.
-//
 import SwiftUI
 
 struct DriverStationView: View {
@@ -14,13 +8,13 @@ struct DriverStationView: View {
         VStack(spacing: 16) {
             // Enable/Disable
             Toggle("Enable", isOn: Binding(
-                get: { !vm.control.contains(.disabled) },
+                get: { vm.control.contains(.enabled) },
                 set: { isOn in
                     var new = vm.control
                     if isOn {
-                        new.remove(.disabled)
+                        new.insert(.enabled)
                     } else {
-                        new.insert(.disabled)
+                        new.remove(.enabled)
                     }
                     vm.control = new
                 }
@@ -31,7 +25,7 @@ struct DriverStationView: View {
                 Button("Teleop") {
                     var flags = vm.control
                     flags.remove([.autonomous, .test])
-                    flags.insert(.teleop)
+                    flags.insert(.teleop) // teleop is 0, but keep for clarity
                     vm.control = flags
                 }
                 Button("Autonomous") {
@@ -56,4 +50,3 @@ struct DriverStationView: View {
 #Preview {
     DriverStationView()
 }
-

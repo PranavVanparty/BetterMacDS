@@ -28,8 +28,8 @@ final class DriverStationUDP {
     private let udpSender: UDPSender
     private var timer: DispatchSourceTimer?
     private var sequenceNumber: UInt16 = 0
-    private unowned let model: DriverStationViewModel
-    private unowned let jm: JoystickManager
+    private  let model: DriverStationViewModel
+    private let jm: JoystickManager
     
     init(host: String, port: UInt16, model: DriverStationViewModel, jm: JoystickManager) {
         self.udpSender = UDPSender(host: host, port: port)
@@ -69,16 +69,20 @@ final class DriverStationUDP {
             guard let self = self else {return}
             self.sequenceNumber &+= 1 //Wraps around overflow
             
-            //var joystickTag: JoystickTag = JoystickTag(axes: <#T##[Int8]#>, buttonsBitMask: <#T##UInt64#>, povs: <#T##[Int16]#>)
+            let joystickTag: JoystickTag = JoystickTag(
+                axes: jm.statesByIndex[.index1]?.getAxes() ?? [0,0,0,0],
+                buttonsBitMask: jm.statesByIndex[.index1]?.getButtonsBitMask() ?? 0,
+                povs: jm.statesByIndex[.index1]?.getPovs() ?? [0,0]
+            )
             
-            print(self.model.control)
+            //print(self.model.control)
             let packet = DriverStationUDPPacket(
                 sequenceNumber: self.sequenceNumber,
                 commVersion: 0x01,
                 control: self.model.control,
                 request: self.model.request,
                 alliance: self.model.alliance,
-                tags: [/*joystickTag*/]
+                tags: [joystickTag]
             )
             let data = packet.serialize()
             self.udpSender.send(data)

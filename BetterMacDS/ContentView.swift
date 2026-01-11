@@ -40,7 +40,7 @@ struct ContentView: View {
             .padding(4)
         }
         .onAppear{
-            print("onapper")
+            print("onAppear")
             setupAndStartLoop()
         }
         .onChange(of: controlMode) { oldMode, newMode in
@@ -60,27 +60,26 @@ struct ContentView: View {
             // Set the new mode flag
             switch newMode {
             case .autonomous:
+                print("Added Auto")
                 vm.control.insert(.autonomous)
             case .teleoperated:
+                print("Added Telop")
                 vm.control.insert(.teleop)
             case .test:
+                print("Added test")
                 vm.control.insert(.test)
             }
         }
         .onChange(of: robotState) { oldMode, newMode in
-            switch oldMode {
-            case .disabled:
-                vm.control.remove(.enabled)
-                print("Removed disabled")
-            case .enabled:
-                vm.control.remove(.enabled)
-                print("Removed enable")
-            }
+            // Always clear the enabled bit first
+            vm.control.remove(.enabled)
+
+            // Re-apply only if enabled was chosen
             switch newMode {
             case .enabled:
                 vm.control.insert(.enabled)
             case .disabled:
-                vm.control.insert(.disabled)
+                break // disabled == no .enabled bit
             }
         }
     }
@@ -130,44 +129,44 @@ enum RobotState: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-
-
-// Testing packet
-func temp() -> Void {
-    let joystick = JoystickTag(
-        axes: [0, 127],
-        buttonsBitMask: 0b0000_0111,
-        povs: [Int16(-1)]
-    )
-
-    let countdown = CountdownTag(seconds: 135.0)
-
-    let now = Date()
-    let cal = Calendar(identifier: .gregorian)
-    let comps = cal.dateComponents(in: TimeZone(secondsFromGMT: 0)!, from: now)
-
-    let dateTag = DateTag(
-        microseconds: 0, // you can compute from now.timeIntervalSince1970 if you want
-        second: UInt8(comps.second ?? 0),
-        minute: UInt8(comps.minute ?? 0),
-        hourUTC: UInt8(comps.hour ?? 0),
-        day: UInt8(comps.day ?? 1),
-        monthZeroBased: UInt8(comps.month ?? 1),
-        yearSince1900: UInt8((comps.year ?? 1970) - 1900)
-    )
-
-    let tz = TimezoneTag(identifier: TimeZone.current.identifier)
-
-    let packet = DriverStationUDPPacket(
-        sequenceNumber: 1,
-        commVersion: 0x01,
-        control: [.teleop, .enabled],
-        request: .none,
-        alliance: Alliance(color: .red, station: 1),
-        tags: [joystick, countdown, dateTag, tz]
-    )
-
-    let data = packet.serialize()
-    print(data as NSData)
-}
+//
+//
+//// Testing packet
+//func temp() -> Void {
+//    let joystick = JoystickTag(
+//        axes: [0, 127],
+//        buttonsBitMask: 0b0000_0111,
+//        povs: [Int16(-1)]
+//    )
+//
+//    let countdown = CountdownTag(seconds: 135.0)
+//
+//    let now = Date()
+//    let cal = Calendar(identifier: .gregorian)
+//    let comps = cal.dateComponents(in: TimeZone(secondsFromGMT: 0)!, from: now)
+//
+//    let dateTag = DateTag(
+//        microseconds: 0, // you can compute from now.timeIntervalSince1970 if you want
+//        second: UInt8(comps.second ?? 0),
+//        minute: UInt8(comps.minute ?? 0),
+//        hourUTC: UInt8(comps.hour ?? 0),
+//        day: UInt8(comps.day ?? 1),
+//        monthZeroBased: UInt8(comps.month ?? 1),
+//        yearSince1900: UInt8((comps.year ?? 1970) - 1900)
+//    )
+//
+//    let tz = TimezoneTag(identifier: TimeZone.current.identifier)
+//
+//    let packet = DriverStationUDPPacket(
+//        sequenceNumber: 1,
+//        commVersion: 0x01,
+//        control: [.teleop, .enabled],
+//        request: ,
+//        alliance: Alliance(color: .red, station: 1),
+//        tags: [joystick, countdown, dateTag, tz]
+//    )
+//
+//    let data = packet.serialize()
+//    print(data as NSData)
+//}
 

@@ -14,7 +14,7 @@ final class JoystickManager {
     //private unowned let viewModel: DriverStationViewModel
     
     var controllers:[GCController] = []
-    private var statesByIndex: [GCControllerPlayerIndex: JoystickState] = [:]
+    var statesByIndex: [GCControllerPlayerIndex: JoystickState] = [:]
     
     init(/*viewModel: DriverStationViewModel*/) {
         //self.viewModel = viewModel
@@ -50,58 +50,43 @@ final class JoystickManager {
     
     private func register(_ controller: GCController) {
         controller.playerIndex = nextFreeIndex()
-        statesByIndex[controller.playerIndex] = (JoystickState(axes: [], buttonsBitMask: UInt64(),povs: [],))
         
         controller.handlerQueue = .main
         print("Registering controller: \(controller.vendorName ?? "unknown")")
         controllers.append(controller)
         if let gp = controller.extendedGamepad {
             print(gp)
-            gp.valueChangedHandler = { gamepad, element in
+            updateState(for: gp)
+            gp.valueChangedHandler = {
+                gamepad,
+                element in
                 // Buttons
-                if element == gamepad.buttonA && gamepad.buttonA.isPressed {
-//                    if let bitmask:UInt64 = self.statesByIndex[controller.playerIndex]?
-//                        .getButtonsBitMask()
-                }
-                else if element == gamepad.buttonB && gamepad.buttonB.isPressed { print("B") }
-                else if element == gamepad.buttonX && gamepad.buttonX.isPressed { print("X") }
-                else if element == gamepad.buttonY && gamepad.buttonY.isPressed { print("Y") }
-                else if element == gamepad.leftShoulder && gamepad.leftShoulder.isPressed { print("Left shoulder") }
-                else if element == gamepad.rightShoulder && gamepad.rightShoulder.isPressed { print("Right shoulder") }
-                
-                let dpadX = gamepad.dpad.xAxis.value.rounded()
-                let dpadY = gamepad.dpad.yAxis.value.rounded()
-                
-                if dpadX > 0 {print("Dpad Right")}
-                else if dpadX < 0 {print("Dpad Right")}
-                if dpadY > 0 {print("Dpad Up")}
-                else if dpadY < 0 {print("Dpad Down")}
-                
-                if element == gamepad.leftThumbstick && abs(gamepad.leftThumbstick.xAxis.value) > 0.005{
-                    //print(gamepad.leftThumbstick.xAxis)
-                }
-                if element == gamepad.leftThumbstick && abs(gamepad.leftThumbstick.yAxis.value) > 0.005{
-                    //print(gamepad.leftThumbstick.yAxis)
-                }
-                if element == gamepad.rightThumbstick && abs(gamepad.rightThumbstick.xAxis.value.rounded()) > 0.005{
-                    //print(gamepad.rightThumbstick.xAxis)
-                }
-                if element == gamepad.rightThumbstick && abs(gamepad.rightThumbstick.yAxis.value.rounded()) > 0.005{
-                    //print(gamepad.rightThumbstick.yAxis)
-                }
+//                if element == gamepad.buttonA{
+//                    if let state = self.statesByIndex[controller.playerIndex] {
+//                        if gamepad.buttonA.isPressed {
+//                            state.setButtonsBitMask(newMask: self.set(state.getButtonsBitMask(), 0, true))  // Cross / south
+//                        }
+//                        else {
+//                            state.setButtonsBitMask(newMask: self.set(state.getButtonsBitMask(), 0, false))  // Cross / south
+//                        }
+//                    }
+//                }
+                self.updateState(for: gp)
             }
         }
     }
     
     
     
+    // In JoystickManager.swift, modify disconnect(_ notification:)
     private func disconnect(_ notification: Notification) {
         if let controller = notification.object as? GCController {
-            for gc in controllers {
-                if gc == controller {
-                    print("Disconnecting controller: \(controller.vendorName ?? "unknown")")
-                    controllers.remove(at: controllers.firstIndex(of: gc)!)
-                }
+            if let index = controllers.firstIndex(of: controller) { // Safely find the index
+                print("Disconnecting controller: \(controller.vendorName ?? "unknown")")
+                controllers.remove(at: index) // Safely remove
+                // Also remove from statesByIndex
+                let playerIndex = controller.playerIndex
+                statesByIndex.removeValue(forKey: playerIndex)
             }
         }
     }
@@ -120,60 +105,110 @@ final class JoystickManager {
         let used = Set(controllers.compactMap { $0.playerIndex })
         return all.first { !used.contains($0) } ?? .index1
     }
-}
-
-final class JoystickState {
-    private var axes: [Int8]
-    private var buttonsBitMask: UInt64
-    private var povs: [Int16]
     
-    init(axes: [Int8], buttonsBitMask: UInt64, povs: [Int16]) {
-        self.axes = axes
-        self.buttonsBitMask = buttonsBitMask
-        self.povs = povs
+    private func int8Axis(_ v: Float) -> Int8 {
+        return Int8(max(-127, min(127, lrintf(v * 127.0))))
     }
     
-    func getAxesAsFloats() -> [Float] {
-        var floatArr:[Float] = []
-        for axis in self.axes {
-            floatArr.append(Float(axis))
+    private func set(_ buttons: UInt64, _ idx: Int, _ pressed: Bool) -> UInt64 {
+        var buttons = buttons
+        if pressed { buttons |= (1 << idx) } else { buttons &= ~(1 << idx) }
+        return buttons
+    }
+    
+    func updateState(for pad: GCExtendedGamepad) {
+        // Axes
+        guard let controller = pad.controller else {
+            return
         }
-        return floatArr
+        let axes: [Int8] = [
+            int8Axis(pad.leftThumbstick.xAxis.value),
+            int8Axis(pad.leftThumbstick.yAxis.value),
+            int8Axis(pad.rightThumbstick.xAxis.value),
+            int8Axis(pad.rightThumbstick.yAxis.value),
+            int8Axis(pad.leftTrigger.value),
+            int8Axis(pad.rightTrigger.value)
+        ]
+        
+        // Buttons bitmask
+        var buttons: UInt64 = 0
+        func set(_ idx: Int, _ pressed: Bool) {
+            if pressed { buttons |= (1 << idx) } else { buttons &= ~(1 << idx) }
+        }
+        set(0, pad.buttonA.isPressed)   // Cross / south
+        set(1, pad.buttonB.isPressed)   // Circle / east
+        set(2, pad.buttonX.isPressed)   // Square / west
+        set(3, pad.buttonY.isPressed)   // Triangle / north
+        set(4, pad.leftShoulder.isPressed)
+        set(5, pad.rightShoulder.isPressed)
+        set(6, pad.leftTrigger.isPressed)   // optional trigger-as-button
+        set(7, pad.rightTrigger.isPressed)
+        set(8, pad.leftThumbstickButton?.isPressed ?? false)
+        set(9, pad.rightThumbstickButton?.isPressed ?? false)
+        set(10, pad.buttonOptions?.isPressed ?? false) // Options
+        set(11, pad.buttonHome?.isPressed ?? false)    // PS
+        //set(12, pad.touchpadButton?.isPressed ?? false)
+        
+        // POV from dpad
+        let dx = pad.dpad.xAxis.value
+        let dy = pad.dpad.yAxis.value
+        let pov: Int16
+        if dx == 0 && dy == 0 {
+            pov = -1
+        } else {
+            // Snap to 8-way
+            let angle = atan2(dy, dx) * 180.0 / .pi   // -180..180
+            let snapped = (round(angle / 45.0) * 45.0).truncatingRemainder(dividingBy: 360)
+            let normalized = snapped < 0 ? snapped + 360 : snapped
+            pov = Int16(normalized)
+        }
+        
+        //let tag = JoystickTag(axes: axes, buttonsBitMask: buttons, povs: [pov])
+        
+        // Store by controller.playerIndex
+        statesByIndex[controller.playerIndex] = JoystickState(
+            axes: axes,
+            buttonsBitMask: buttons,
+            povs: [pov])
     }
-    func setButtonsBitMask(newMask: UInt64) {
-        self.buttonsBitMask = newMask
+    
+    final class JoystickState {
+        private var axes: [Int8] = [0]
+        private var buttonsBitMask: UInt64 = UInt64()
+        private var povs: [Int16] = [0]
+        
+        init(axes: [Int8], buttonsBitMask: UInt64, povs: [Int16]) {
+            self.axes = axes
+            self.buttonsBitMask = buttonsBitMask
+            self.povs = povs
+        }
+        
+        func getAxesAsFloats() -> [Float] {
+            var floatArr:[Float] = []
+            for axis in self.axes {
+                floatArr.append(Float(axis))
+            }
+            return floatArr
+        }
+        func setButtonsBitMask(newMask: UInt64) {
+            self.buttonsBitMask = newMask
+        }
+        func getButtonsBitMask() -> UInt64{
+            return self.buttonsBitMask
+        }
+        func getAxes() -> [Int8] {
+            return self.axes
+        }
+        func setAxes(arr: [Int8]) {
+            self.axes = arr
+        }
+        func getPovs() -> [Int16] {
+            return self.povs
+        }
+        func setPovs(arr: [Int16]) {
+            self.povs = arr
+        }
     }
-    func getButtonsBitMask() -> UInt64{
-        return self.buttonsBitMask
-    }
-    func getAxes() -> [Int8] {
-        return self.axes
-    }
-    func setAxes(arr: [Int8]) {
-        self.axes = arr
-    }
-    func getPovs() -> [Int16] {
-        return self.povs
-    }
-    func setPovs(arr: [Int16]) {
-        self.povs = arr
-    }
-}
-
-enum ButtonBit: Int {
-    // TODO Have to write a progam where I test all buttons and print it think is being pressed
-    // to get the rigth values
-    case a = 0
-    case b = 1
-    case x = 2
-    case y = 3
-    case leftShoulder = 4
-    case rightShoulder = 5
-    case rightStickButton = 6
-    case leftStickButton = 7
-    case start = 8
-    case menue = 9
-    // Add more if you want: menu/options/thumbstick buttons...
 }
 
 struct Test: View {
@@ -188,4 +223,3 @@ struct Test: View {
 #Preview {
     Test()
 }
-
