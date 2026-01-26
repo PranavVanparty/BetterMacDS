@@ -14,6 +14,7 @@
         //private unowned let viewModel: DriverStationViewModel
         
         var controllers:[GCController] = []
+        private var controllerIds: Set<ObjectIdentifier> = []
         private var _statesByIndex: [GCControllerPlayerIndex: JoystickState] = [:]
         private let statesLock = NSLock()
         // Thread-safe accessor
@@ -65,7 +66,9 @@
         }
         
         private func register(_ controller: GCController) {
-            if controllers.contains(controller) { return }
+            let controllerId = ObjectIdentifier(controller)
+            if controllerIds.contains(controllerId) { return }
+            controllerIds.insert(controllerId)
             controller.playerIndex = nextFreeIndex()
             
             controller.handlerQueue = .main
@@ -74,9 +77,13 @@
             if let gp = controller.extendedGamepad {
                 print(gp)
                 updateState(for: gp)
+                if let state = getState(for: controller.playerIndex) {
+                    print("[Joystick] index=\(controller.playerIndex.rawValue) axes=\(state.getAxes().count) buttons=\(state.getButtonCount()) povs=\(state.getPovs().count)")
+                }
                 gp.valueChangedHandler = {
-                    gamepad,
+                    _,
                     element in
+                    print("Changed element: \(element)")
                     self.updateState(for: gp)
                 }
             }
@@ -87,6 +94,8 @@
         // In JoystickManager.swift, modify disconnect(_ notification:)
         private func disconnect(_ notification: Notification) {
             if let controller = notification.object as? GCController {
+                let controllerId = ObjectIdentifier(controller)
+                controllerIds.remove(controllerId)
                 if let index = controllers.firstIndex(of: controller) { // Safely find the index
                     print("Disconnecting controller: \(controller.vendorName ?? "unknown")")
                     controllers.remove(at: index) // Safely remove
@@ -116,12 +125,6 @@
             return Int8(max(-127, min(127, lrintf(v * 127.0))))
         }
         
-        private func set(_ buttons: UInt64, _ idx: Int, _ pressed: Bool) -> UInt64 {
-            var buttons = buttons
-            if pressed { buttons |= (1 << idx) } else { buttons &= ~(1 << idx) }
-            return buttons
-        }
-        
         // Add a thread-safe method to get state for a specific index
         func getState(for index: GCControllerPlayerIndex) -> JoystickState?  {
             statesLock.lock()
@@ -138,40 +141,105 @@
             
         
         func updateState(for pad: GCExtendedGamepad) {
-            // Axes
+            
             guard let controller = pad.controller else {
                 return
             }
-            let axes: [Int8] = [
-                int8Axis(pad.leftThumbstick.xAxis.value),
-                int8Axis(pad.leftThumbstick.yAxis.value),
-                int8Axis(pad.rightThumbstick.xAxis.value),
-                int8Axis(pad.leftTrigger.value),
-                int8Axis(pad.rightTrigger.value),
-                int8Axis(pad.rightThumbstick.yAxis.value),
-            ]
+            var isXbox = false
+            if let name = pad.controller?.vendorName { if name.contains("Xbox") { isXbox = true } }
+            
+            // Axes
+            var axes:[Int8] = []
+            if isXbox {
+                axes = [
+                    int8Axis(pad.leftThumbstick.xAxis.value),
+                    int8Axis(pad.leftThumbstick.yAxis.value),
+                    int8Axis(pad.leftTrigger.value),
+                    int8Axis(pad.rightTrigger.value),
+                    int8Axis(pad.rightThumbstick.xAxis.value),
+                    int8Axis(pad.rightThumbstick.yAxis.value),
+                ]
+            }
+            else {
+                axes = [
+                    int8Axis(pad.leftThumbstick.xAxis.value),
+                    int8Axis(pad.leftThumbstick.yAxis.value),
+                    int8Axis(pad.rightThumbstick.xAxis.value),
+                    int8Axis(pad.leftTrigger.value),
+                    int8Axis(pad.rightTrigger.value),
+                    int8Axis(pad.rightThumbstick.yAxis.value),
+                ]
+            }
             
             // Buttons bitmask
             var buttons: UInt64 = 0
             func setButton(_ idx: Int, _ pressed: Bool) {
                 if pressed { buttons |= (1 << idx) } else { buttons &= ~(1 << idx) }
             }
-            setButton(0, pad.buttonX.isPressed)
-            setButton(1, pad.buttonA.isPressed)
-            setButton(2, pad.buttonB.isPressed)
-            setButton(3, pad.buttonY.isPressed)
-            setButton(4, pad.leftShoulder.isPressed)
-            setButton(5, pad.rightShoulder.isPressed)
-            setButton(6, pad.leftTrigger.isPressed)
-            setButton(7, pad.rightTrigger.isPressed)
-            setButton(8, pad.buttonMenu.isPressed)
-            setButton(9, pad.buttonOptions?.isPressed ?? false)
-            setButton(10, pad.leftThumbstickButton?.isPressed ?? false)
-            setButton(11, pad.rightThumbstickButton?.isPressed ?? false)
-            setButton(12, pad.buttonHome?.isPressed ?? false)    // PS
-            if !pad.touchpads.isEmpty {
-                let tp = pad.touchpads.values.first
-                setButton(13, tp?.button.isPressed ?? false)
+
+            if isXbox {
+                setButton(0, pad.buttonA.isPressed)
+                setButton(1, pad.buttonB.isPressed)
+                setButton(2, pad.buttonX.isPressed)
+                setButton(3, pad.buttonY.isPressed)
+                setButton(4, pad.leftShoulder.isPressed)
+                setButton(5, pad.rightShoulder.isPressed)
+                setButton(6, pad.buttonMenu.isPressed)
+                setButton(7, pad.buttonOptions?.isPressed ?? false)
+                setButton(8, pad.leftThumbstickButton?.isPressed ?? false) // Doesn't work
+                setButton(9, pad.rightThumbstickButton?.isPressed ?? false) // Doesn't work
+                
+//                setButton(24, pad.buttonA.isPressed)
+//                setButton(25, pad.buttonB.isPressed)
+//                setButton(26, pad.buttonX.isPressed)
+//                setButton(27, pad.buttonY.isPressed)
+//                setButton(28, pad.leftShoulder.isPressed)
+//                setButton(29, pad.rightShoulder.isPressed)
+//                setButton(30, pad.buttonMenu.isPressed)
+//                setButton(31, pad.buttonOptions?.isPressed ?? false)
+//                setButton(32, pad.leftThumbstickButton?.isPressed ?? false) // Doesn't work
+//                setButton(33, pad.rightThumbstickButton?.isPressed ?? false) // Doesn't work
+            } else {
+                // Playstation Values
+
+                // MSB - First
+                setButton(0, pad.buttonB.isPressed)
+                setButton(1, pad.buttonA.isPressed)
+                setButton(2, pad.buttonX.isPressed)
+                setButton(3, pad.buttonY.isPressed)
+                setButton(4, pad.leftShoulder.isPressed)
+                setButton(5, pad.rightShoulder.isPressed)
+                setButton(6, pad.leftTrigger.isPressed)
+                setButton(7, pad.rightTrigger.isPressed)
+                setButton(8, pad.buttonOptions?.isPressed ?? false)
+                setButton(9, pad.buttonMenu.isPressed)
+                setButton(10, pad.leftThumbstickButton?.isPressed ?? false)
+                setButton(11, pad.rightThumbstickButton?.isPressed ?? false)
+                setButton(12, pad.buttonHome?.isPressed ?? false)
+                if let ps4 = pad as? GCDualShockGamepad {
+                    setButton(13, ps4.touchpadButton.isPressed)
+                    print(ps4.touchpadButton.isPressed)
+                }
+                // LSB - First
+//                setButton(0, pad.buttonOptions?.isPressed ?? false)
+//                setButton(1, pad.buttonMenu.isPressed) // Apperently 1 doesn't do anything
+//                setButton(2, pad.leftThumbstickButton?.isPressed ?? false)
+//                setButton(3, pad.rightThumbstickButton?.isPressed ?? false)
+//                //setButton(4, pad.leftShoulder.isPressed) // Apperently 4 doesn't do anything
+//                //setButton(5, pad.rightShoulder.isPressed) // Apperently 5 doesn't do anything either
+//                setButton(6, pad.leftTrigger.isPressed)
+//                setButton(7, pad.rightTrigger.isPressed)
+//                setButton(8, pad.buttonB.isPressed)
+//                setButton(9, pad.buttonA.isPressed)
+//                setButton(10, pad.buttonX.isPressed)
+//                setButton(11, pad.buttonY.isPressed)
+//                setButton(12, pad.leftShoulder.isPressed)
+//                setButton(13, pad.rightShoulder.isPressed)
+//                setButton(14, pad.buttonHome?.isPressed ?? false)
+//                if let ps4 = pad as? GCDualShockGamepad {
+//                    setButton(15, ps4.touchpadButton.isPressed)
+//                    print(ps4.touchpadButton.isPressed)
+//                }
             }
             
             // POV from dpad
@@ -181,17 +249,25 @@
             if dx == 0 && dy == 0 {
                 pov = -1
             } else {
-                // Snap to 8-way
-                let angle = atan2(dy, dx) * 180.0 / .pi   // -180..180
-                let snapped = (round(angle / 45.0) * 45.0).truncatingRemainder(dividingBy: 360)
-                let normalized = snapped < 0 ? snapped + 360 : snapped
-                pov = Int16(normalized)
+                var ang = 0
+                if(dx != 0) {
+                    if(dx == 1) { ang += 90 }
+                    if(dx == -1) { ang += 270 }
+                }
+                if(dy != 0) { if(dy == -1) { ang += 180 } }
+                
+                pov = Int16(ang)
+                //print("[Debug] \(pov)")
             }
             
             
-            let buttonCount = UInt8(pad.buttons.count)
+            let buttonCount: UInt8
+            if isXbox {
+                buttonCount = 10
+            } else {
+                buttonCount = 16
+            }
             //let tag = JoystickTag(axes: axes, buttonsBitMask: buttons, povs: [pov])
-            
             // Store by controller.playerIndex
             statesByIndex[controller.playerIndex] = JoystickState(
                 axes: axes,
@@ -252,7 +328,7 @@
         let manager = JoystickManager()
         var body: some View {
             VStack {
-                
+                Text("Connected Controllers: \(manager.getControllers().count)")
             }.padding(200)
         }
     }

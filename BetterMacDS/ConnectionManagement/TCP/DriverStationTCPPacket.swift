@@ -18,7 +18,7 @@
             contentData.append(ID)
             // Append all tags: [tagId, length, payload...]
             for tag in tags {
-                let payload = tag.serialize()
+                let payload = tag.serializePayload()
                 contentData.append(tag.id)
                 // length fits in UInt16; encode big endian
                 var tagLen = UInt16(payload.count).bigEndian

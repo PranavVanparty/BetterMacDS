@@ -19,7 +19,7 @@ final class DriverStationLoop {
         if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" {
             return
         }
-        //dsTCP.sendControllerInitPacket()
+        dsTCP.sendControllerInitPacket()
         dsUDP.start()
     }
     
@@ -74,24 +74,38 @@ final class DriverStationUDP {
             self.sequenceNumber &+= 1 // Wraps around overflow
             
             // Use thread-safe method to get state
-            let state = self.jm.getState(for: .index1)
-            
-            let joystickTag: JoystickTag = JoystickTag(
-                axes: state?.getAxes() ?? [0, 0, 0, 0],
-                buttonsBitMask: state?.getButtonsBitMask() ?? 0,
-                povs: state?.getPovs() ?? [0, 0, 0, 0],
-                buttonCount: state?.getButtonCount() ?? 0
-            )
-            
-            //print(self.model.control)
-            let packet = DriverStationUDPPacket(
+            var packet: DriverStationUDPPacket = DriverStationUDPPacket(
                 sequenceNumber: self.sequenceNumber,
                 commVersion: 0x01,
                 control: self.model.control,
                 request: self.model.request,
                 alliance: self.model.alliance,
-                tags: [joystickTag]
-            )
+                tags: [])
+            
+            if let state = jm.getState(for: .index1){
+//                print(
+//                    state.getAxes(),
+//                    state.getPovs(),
+//                    state.getButtonsBitMask()
+//                )
+                let joystickTag: JoystickTag = JoystickTag(
+                    axes: state.getAxes(),
+                    buttonsBitMask: state.getButtonsBitMask(),
+                    povs: state.getPovs(),
+                    buttonCount: state.getButtonCount()
+                )
+                packet = DriverStationUDPPacket(
+                    sequenceNumber: self.sequenceNumber,
+                    commVersion: 0x01,
+                    control: self.model.control,
+                    request: self.model.request,
+                    alliance: self.model.alliance,
+                    tags: [joystickTag]
+                )
+            }
+            
+            //print(self.model.control)
+            
             let data = packet.serialize()
             self.udpSender.send(data)
         }
@@ -110,6 +124,10 @@ final class DriverStationTCP {
     private let tcpSender: TCPSender
     private unowned let jm: JoystickManager
     private var started = false
+    private let fallbackAxisTypes: [AxisType] = [.x, .y, .z, .twist, .throttle, .throttle]
+    private let fallbackAxisCount: UInt8 = 6
+    private let fallbackButtonCount: UInt8 = 32
+    private let fallbackPovCount: UInt8 = 1
 
     init(host: String, port: UInt16, model: DriverStationViewModel, joystickManger: JoystickManager) {
         tcpSender = TCPSender(host: host, port: port)
@@ -123,16 +141,22 @@ final class DriverStationTCP {
                 print("Not a gamepad:  \(controller.vendorName ?? "Unknown")")
                 continue
             }
+            let state = jm.getState(for: controller.playerIndex)
+            let axisCount = UInt8(state?.getAxes().count ?? Int(fallbackAxisCount))
+            let povCount = UInt8(state?.getPovs().count ?? Int(fallbackPovCount))
+            let axisTypes = Array(fallbackAxisTypes.prefix(Int(axisCount)))
+            let isXbox = controller.vendorName?.contains("Xbox") == true ? true : false
+            let buttonCount = isXbox ? 32 : state?.getButtonCount() ?? fallbackButtonCount
             tags.append(
                 JoystickDescriptor(
-                    index: UInt8(controller.playerIndex.rawValue - 1 < 0 ? 0 : controller.playerIndex.rawValue - 1),
-                    isXbox: controller.vendorName?.contains("Xbox") == true ? true : false,
+                    index: UInt8(controller.playerIndex.rawValue - 1),
+                    isXbox: isXbox,
                     controllerType: ControllerType.HIDGamepad,
                     name:  "\(controller.vendorName ??  "Unknown")",
-                    axisCount: UInt8(controller.extendedGamepad?.allAxes.count ?? 0),
-                    axisTypes: controller.extendedGamepad != nil ?  [AxisType.x, AxisType.y] : [],
-                    buttonCount: UInt8(controller.extendedGamepad?.allButtons.count ?? 0),
-                    POVCount: UInt8(controller.extendedGamepad?.allDpads.count ?? 0)
+                    axisCount: axisCount,
+                    axisTypes: axisTypes,
+                    buttonCount: buttonCount,
+                    POVCount: povCount
                 )
             )
         }

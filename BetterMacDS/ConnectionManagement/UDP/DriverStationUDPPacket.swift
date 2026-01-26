@@ -147,10 +147,13 @@ struct JoystickTag: UDPPacketTag {
         // For now, assume "buttonCount" is the highest button index you're using.
         //buttonCount = maxButtonIndex(from: buttonsBitMask)
         
-        bytes.append(buttonCount)
-        
-        // Buttons (packed bits, LSB 0)
-        let buttonBytes = packButtons(mask: buttonsBitMask, buttonCount: buttonCount)
+        let normalizedButtonCount = max(buttonCount, maxButtonIndex(from: buttonsBitMask))
+        let safeButtonCount = UInt8(min(64, Int(normalizedButtonCount)))
+        bytes.append(safeButtonCount)
+            
+            // Buttons (packed bits, LSB 0)
+        var buttonBytes = packButtons(mask: buttonsBitMask, buttonCount: safeButtonCount) // chnage back to let if yuou remove reverse
+        buttonBytes.reverse() // Remove this it breaks everything. Changing from LSB - first to MSB - first
         bytes.append(contentsOf: buttonBytes)
         
         // 5. POV Count (uint8)
