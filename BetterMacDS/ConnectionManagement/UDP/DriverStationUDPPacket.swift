@@ -44,16 +44,17 @@ struct DriverStationUDPPacket {
 
 struct ControlFlags: OptionSet {
     var rawValue: UInt8
-    
+
     // Mode bits: teleop = 00 (no bits), test = 01, auto = 10
-    static let teleop     = ControlFlags([])          // purely for readability - Leaves the last two things as 0
+    static let teleop     = ControlFlags([])          // purely for readability - 00
     static let test       = ControlFlags(rawValue: 1 << 0)
     static let autonomous = ControlFlags(rawValue: 1 << 1)
-    
-    static let eStop = ControlFlags(rawValue: 1 << 7)
+
+    static let enabled     = ControlFlags(rawValue: 1 << 2)
     static let fmsAttached = ControlFlags(rawValue: 1 << 3)
-    static let enabled = ControlFlags(rawValue: 1 << 2)
-    static let disabled = ControlFlags(rawValue: 0 << 2)
+    static let eStop       = ControlFlags(rawValue: 1 << 7)
+
+    // Note: no `.disabled`; disabled == !contains(.enabled)
     
     init(rawValue: UInt8) {
         self.rawValue = rawValue
@@ -63,12 +64,14 @@ struct ControlFlags: OptionSet {
 struct RequestFlags: OptionSet {
     let rawValue: UInt8
     
-    static let none         = RequestFlags([])
     static let rebootRio = RequestFlags(rawValue: 1 << 3)
     static let restartCode = RequestFlags(rawValue: 1 << 2)
     
     init(rawValue: UInt8) {
         self.rawValue = rawValue
+    }
+    func nothting() {
+        
     }
 }
 
@@ -120,10 +123,10 @@ extension UDPPacketTag {
 
 struct JoystickTag: UDPPacketTag {
     var id: UInt8 = 0x0c
-    
     var axes: [Int8]
     var buttonsBitMask: UInt64
     var povs: [Int16]
+    var buttonCount: UInt8
     
     func serialize() -> [UInt8] {
         var bytes: [UInt8] = []
@@ -142,11 +145,15 @@ struct JoystickTag: UDPPacketTag {
         // Button Count (uint8)
         // We'll infer count from how many bits in buttonsBitMask we care about.
         // For now, assume "buttonCount" is the highest button index you're using.
-        let buttonCount: UInt8 = maxButtonIndex(from: buttonsBitMask)
-        bytes.append(buttonCount)
+        //buttonCount = maxButtonIndex(from: buttonsBitMask)
         
-        // Buttons (packed bits, LSB 0)
-        let buttonBytes = packButtons(mask: buttonsBitMask, buttonCount: buttonCount)
+        let normalizedButtonCount = max(buttonCount, maxButtonIndex(from: buttonsBitMask))
+        let safeButtonCount = UInt8(min(64, Int(normalizedButtonCount)))
+        bytes.append(safeButtonCount)
+            
+            // Buttons (packed bits, LSB 0)
+        var buttonBytes = packButtons(mask: buttonsBitMask, buttonCount: safeButtonCount) // chnage back to let if yuou remove reverse
+        buttonBytes.reverse() // Remove this it breaks everything. Changing from LSB - first to MSB - first
         bytes.append(contentsOf: buttonBytes)
         
         // 5. POV Count (uint8)
@@ -188,7 +195,7 @@ struct JoystickTag: UDPPacketTag {
         // Number of bytes = count / 8 + 1
         // figures how to represent a number of buttons in bytes which are 8 zeros or ones.
         // if count = 5 buttons then 5/8 (which is 0 due to int division) 0+1 = 1 byte
-        let byteCount = count / 8 + 1
+        let byteCount = (count + 7) / 8
 
         var result = [UInt8](repeating: 0, count: byteCount)
 
@@ -292,7 +299,7 @@ extension DateTag {
 struct TimezoneTag: UDPPacketTag {
     let id: UInt8 = 0x10
     
-    /// e.g. "America/New_York"
+    // e.g. "America/New_York"
     var identifier: String
     
     func serialize() -> [UInt8] {
