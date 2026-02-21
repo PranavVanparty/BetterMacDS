@@ -145,8 +145,10 @@
             guard let controller = pad.controller else {
                 return
             }
-            var isXbox = false
-            if let name = pad.controller?.vendorName { if name.contains("Xbox") { isXbox = true } }
+            var isXbox = true
+            if let name = pad.controller?.vendorName {
+                if name.contains("DualShock") || name.contains("DualSense") { isXbox = false }
+            }
             
             // Axes
             var axes:[Int8] = []

@@ -10,9 +10,21 @@ internal import GameController
 final class DriverStationLoop {
     private let dsUDP: DriverStationUDP
     private let dsTCP: DriverStationTCP
-    init(host: String, port: UInt16, model: DriverStationViewModel, jm: JoystickManager) {
-        dsUDP = DriverStationUDP(host: host, port:  port, model: model, jm: jm)
-        dsTCP = DriverStationTCP(host: host, port: port, model: model, joystickManger: jm)
+    private let udpPort: UInt16 = 1110
+    private let tcpPort: UInt16 = 1740
+    init(host: String, model: DriverStationViewModel, jm: JoystickManager) {
+        dsUDP = DriverStationUDP(
+            host: host,
+            port:  udpPort,
+            model: model,
+            jm: jm
+        )
+        dsTCP = DriverStationTCP(
+            host: host,
+            port: tcpPort,
+            model: model,
+            joystickManger: jm
+        )
     }
     
     func start() {
@@ -83,11 +95,6 @@ final class DriverStationUDP {
                 tags: [])
             
             if let state = jm.getState(for: .index1){
-//                print(
-//                    state.getAxes(),
-//                    state.getPovs(),
-//                    state.getButtonsBitMask()
-//                )
                 let joystickTag: JoystickTag = JoystickTag(
                     axes: state.getAxes(),
                     buttonsBitMask: state.getButtonsBitMask(),
@@ -145,11 +152,12 @@ final class DriverStationTCP {
             let axisCount = UInt8(state?.getAxes().count ?? Int(fallbackAxisCount))
             let povCount = UInt8(state?.getPovs().count ?? Int(fallbackPovCount))
             let axisTypes = Array(fallbackAxisTypes.prefix(Int(axisCount)))
-            let isXbox = controller.vendorName?.contains("Xbox") == true ? true : false
+            let isXbox = controller.vendorName?.contains("Xbox") == true ? true : true
             let buttonCount = isXbox ? 32 : state?.getButtonCount() ?? fallbackButtonCount
+            let index = controller.playerIndex.rawValue - 1 == -1 ? 0 : controller.playerIndex.rawValue - 1
             tags.append(
                 JoystickDescriptor(
-                    index: UInt8(controller.playerIndex.rawValue - 1),
+                    index: UInt8(index),
                     isXbox: isXbox,
                     controllerType: ControllerType.HIDGamepad,
                     name:  "\(controller.vendorName ??  "Unknown")",
@@ -161,14 +169,21 @@ final class DriverStationTCP {
             )
         }
         var packet = DriverStationTCPPacket(ID: 0x02, tags:  tags)
-        self.send(data: packet.serialize())
+        // Send the controller init packet and wait for an application-layer
+        // acknowledgement from the robot/server before calling onReady.
+        tcpSender.send(packet.serialize()) 
     }
     
-    func send(data: Data) {
+    func send(data: Data, onReady: (() -> Void)? = nil) {
         if !started{
-            tcpSender.start()
+            tcpSender.start {
+                onReady?()
+            }
             started = true
         }
         tcpSender.send(data)
+    }
+    func checkForAcknowledgement() -> Bool {
+        return false
     }
 }

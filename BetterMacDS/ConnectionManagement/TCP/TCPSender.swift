@@ -47,6 +47,18 @@ final class TCPSender {
         })
     }
     
+    func receive() -> Data? {
+        connection
+            .receive(minimumIncompleteLength: 2, maximumLength: 3) {
+                (data, context: NWConnection.ContentContext?, isComplete ,error)  in
+                if let data = data {
+                    
+                }
+            }
+        
+        return nil
+    }
+    
     func stop() {
         connection.cancel()
     }

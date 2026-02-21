@@ -2,13 +2,21 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var vm = DriverStationViewModel()
-    @State private var loop: DriverStationLoop?
     
-    @State private var tab: Tab = .home
+    @State private var tab: Tab = .control
     @State public var controlMode: ControlMode = .teleoperated
     @State public var robotState: RobotState = .disabled
     
-    @State public var isSim: Bool = true
+    @State public var isSim: Bool = false
+    
+    @State private var isConnected: Bool = false
+    @State private var isBuilt = false
+    @State private var joystickConnected = false
+    
+    @State private var teamNumber: String = ""
+    
+    @State var driverStationLoop: DriverStationLoop?
+    @State var joystickManager: JoystickManager = JoystickManager()
     
     var body: some View {
         VStack(spacing: 12) {
@@ -23,29 +31,42 @@ struct ContentView: View {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(Color.gray)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                HStack {
-                    VStack {
-                        ModeComponent(controlMode: $controlMode)
-                            .padding(30)
+                switch tab {
+                case .control:
+                    HStack {
                         Spacer()
-                        ControlComponent(robotState: $robotState, vm: vm)
-                        Spacer()
-                    }
-                    VStack {
-                        Toggle(isOn: $isSim) {
-                            Text("Sim")
-                        }.padding(10).tint(.white).background(.black.opacity(0.7)).overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .stroke(.white.opacity(0.6), lineWidth: 2)
-                        )
-                        .onTapGesture {_ in
-                            setupAndStartLoop()
+                        VStack {
+                            Spacer()
+                            ModeComponent(controlMode: $controlMode)
+                                .padding(30)
+                            Spacer()
+                            ControlComponent(robotState: $robotState, vm: vm)
+                            Spacer()
                         }
-                        ComsComponent().overlay(
-                            RoundedRectangle(cornerRadius: 5)
-                                .stroke(.white.opacity(0.6), lineWidth: 2)
-                        )
+                        Spacer()
+                        VStack {
+                            Spacer()
+                            Toggle(isOn: $isSim) {
+                                Text("Sim")
+                            }.padding(10).tint(.white).background(.black.opacity(0.7)).overlay(
+                                RoundedRectangle(cornerRadius: 5)
+                                    .stroke(.white.opacity(0.6), lineWidth: 2)
+                            )
+                            .onTapGesture {_ in
+                                setupAndStartLoop()
+                            }
+                            ComsComponent().overlay(
+                                RoundedRectangle(cornerRadius: 5)
+                                    .stroke(.white.opacity(0.6), lineWidth: 2)
+                            )
+                            Spacer()
+                        }
+                        Spacer()
                     }
+                case .config:
+                    EmptyView()
+                case .joysticks:
+                    EmptyView()
                 }
             }
             .padding(4)
@@ -101,22 +122,28 @@ struct ContentView: View {
     func setupAndStartLoop() {
         // Ensure we only start the loop once
         print("hi")
-        guard loop == nil else { return }
-
-        // The simulator listens on localhost (127.0.0.1) port 1110
-        var host = "127.0.0.1"
-        if !isSim {host = "10.65.00.2"; print("changed to real")}
         
-        let port: UInt16 = 1110
+        // The simulator listens on localhost (127.0.0.1) port 1110
+        var host = ""
+        
+        if isSim {host = "127.0.0.1"; print("changed to sim")}
+        else {host = "10.65.0.2"; print("changed to real")}
+        
+        if driverStationLoop == nil {
+            driverStationLoop = DriverStationLoop(
+                        host: host,
+                        model: vm,
+                        jm: joystickManager)
+        } else {
+            driverStationLoop?.stop()
+            driverStationLoop = DriverStationLoop(
+                host: host,
+                model: vm,
+                jm: joystickManager)
+        }
 
-        let driverStationLoop = DriverStationLoop(
-            host: host,
-            port: port,
-            model: vm,
-            jm: JoystickManager())
-        driverStationLoop.start()
-        self.loop = driverStationLoop
-        print("DriverStationLoop started for WPILib simulator.")
+        // Start the loop so UDP/TCP connections are actually begun.
+        driverStationLoop?.start()
     }
 }
 
@@ -126,9 +153,9 @@ struct ContentView: View {
 }
 
 enum Tab: String, CaseIterable, Identifiable {
-    case home = "Control"
-    case explore = "Config"
-    case profile = "Joysticks"
+    case control = "Control"
+    case config = "Config"
+    case joysticks = "Joysticks"
     var id: String { rawValue }
 }
 
@@ -144,45 +171,3 @@ enum RobotState: String, CaseIterable, Identifiable {
     case disabled = "Disabled"
     var id: String { rawValue }
 }
-
-//
-//
-//// Testing packet
-//func temp() -> Void {
-//    let joystick = JoystickTag(
-//        axes: [0, 127],
-//        buttonsBitMask: 0b0000_0111,
-//        povs: [Int16(-1)]
-//    )
-//
-//    let countdown = CountdownTag(seconds: 135.0)
-//
-//    let now = Date()
-//    let cal = Calendar(identifier: .gregorian)
-//    let comps = cal.dateComponents(in: TimeZone(secondsFromGMT: 0)!, from: now)
-//
-//    let dateTag = DateTag(
-//        microseconds: 0, // you can compute from now.timeIntervalSince1970 if you want
-//        second: UInt8(comps.second ?? 0),
-//        minute: UInt8(comps.minute ?? 0),
-//        hourUTC: UInt8(comps.hour ?? 0),
-//        day: UInt8(comps.day ?? 1),
-//        monthZeroBased: UInt8(comps.month ?? 1),
-//        yearSince1900: UInt8((comps.year ?? 1970) - 1900)
-//    )
-//
-//    let tz = TimezoneTag(identifier: TimeZone.current.identifier)
-//
-//    let packet = DriverStationUDPPacket(
-//        sequenceNumber: 1,
-//        commVersion: 0x01,
-//        control: [.teleop, .enabled],
-//        request: ,
-//        alliance: Alliance(color: .red, station: 1),
-//        tags: [joystick, countdown, dateTag, tz]
-//    )
-//
-//    let data = packet.serialize()
-//    print(data as NSData)
-//}
-

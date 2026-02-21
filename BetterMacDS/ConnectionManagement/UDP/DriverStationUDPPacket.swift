@@ -99,7 +99,7 @@ struct Alliance {
         }
     }
 }
-
+// Tags to be Sent
 protocol UDPPacketTag {
     var id: UInt8 { get }
     func serialize() -> [UInt8] // Convert the data to raw bytes
@@ -307,6 +307,70 @@ struct TimezoneTag: UDPPacketTag {
         Array(identifier.utf8)
     }
 }
+
+// UDP Tags that will be received
+protocol UDPPackedTag {
+    var seqNum: UInt16 { get }
+    var comVer: UInt8 { get }
+}
+
+//Basically an echo if everything is operating properly
+struct Status: UDPPackedTag {
+    var seqNum: UInt16 = 0
+    let comVer: UInt8 = 0x01
+    var status: [Status] = []
+    
+    typealias T = Bool
+    
+    init(seqNum: UInt16, byte: UInt8) {
+        self.seqNum = seqNum
+        for i in (0...6) {
+            let isPresent: Bool = (byte >> i) & 1 != 0
+            if isPresent {
+                if i == 0 {
+                    status.append(.ESTOP)
+                }
+                if i == 3 {
+                    status.append(.BROWNOUT)
+                }
+                if i == 4 {
+                    status.append(.CODEINIT)
+                }
+                if i == 5 {
+                    status.append(.ENABLED)
+                }
+                if i == 6 {
+                    if (byte >> (i+1)) & 1 != 0 {
+                        status.append(.AUTO)
+                    } else {
+                        status.append(.TEST)
+                    }
+                }
+            } else {
+                if i == 4 {
+                    status.append(.CODERUNNING)
+                }
+                if i == 6 {
+                    status.append(.TELOP)
+                }
+            }
+        }
+    }
+    // I know some enums are duplicates but I don't want to mess with it rn lol
+    enum Status {
+        case ESTOP
+        case BROWNOUT
+        case CODERUNNING
+        case CODEINIT
+        case ENABLED
+        case TELOP
+        case TEST
+        case AUTO
+    }
+}
+
+
+
 
 
 
